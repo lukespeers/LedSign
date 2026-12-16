@@ -7,3 +7,4 @@ __pycache__/
 state.json
 state.tmp
 server.log
+weather.log

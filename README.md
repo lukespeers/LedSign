@@ -121,6 +121,26 @@ ledsign.send(ledsign.build_slots([
 ]))
 ```
 
+## Example: the weather
+
+`examples/weather.py` puts a one-line forecast on the sign, such as
+`Now -3° light snow · Today -1°/-8° · snow 70%` (tomorrow's high and low after
+6 pm). It uses [Open-Meteo](https://open-meteo.com), which is free and needs no
+account or key. By default it goes in slot 1 and every other slot is emptied, so
+the sign shows only the weather.
+
+```powershell
+.venv\Scripts\python examples\weather.py "Toronto" --dry-run   # just print it
+.venv\Scripts\python examples\weather.py "Toronto"             # send it
+.\examples\install-weather.ps1 "Toronto"                        # every 15 minutes
+```
+
+Add a province, state or country code if the name is ambiguous
+(`"London, GB"`). `install-weather.ps1` takes `-Slot 3 -KeepOthers` to share the
+sign with other messages, `-Minutes 30`, and `-Fahrenheit`. It logs to
+`weather.log`; remove it with
+`Unregister-ScheduledTask "LED Sign weather" -Confirm:$false`.
+
 ## Good to know
 
 - **Every send replaces all 8 slots.** The service remembers them in `state.json`,
@@ -144,6 +164,7 @@ ledsign.send(ledsign.build_slots([
 | `PROTOCOL.md` | The sign's protocol, in full |
 | `tools/record_serial.py` | Records what any Windows program sends to a COM port |
 | `tools/decode_log.py` | Decodes a recording of the sign's software |
+| `examples/weather.py` | The weather example, and `install-weather.ps1` to schedule it |
 | `tests/` | Rebuilds every recorded send and checks it's byte-identical |
 
 Run the tests with `python -m unittest discover tests`.
