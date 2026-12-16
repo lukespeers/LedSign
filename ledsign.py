@@ -1,8 +1,7 @@
 """Send messages to the red 16-pixel-high LED scrolling sign.
 
 The sign's own software is "LED Config_P5". The sign shows up on Windows as a
-Prolific PL2303 USB-to-serial port (COM3 here). The protocol below was recorded
-from that software sending to the sign.
+Prolific PL2303 USB-to-serial port. The protocol below was recorded from that software sending to the sign.
 
 Serial: 9600 baud, 8N1, DTR and RTS on. Every packet is
 
