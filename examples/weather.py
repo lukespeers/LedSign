@@ -50,15 +50,40 @@ def get_json(url: str, body: dict | None = None) -> dict:
         return json.load(r)
 
 
+# Province and state codes, so "Kingston, ON" can pick Ontario out of the geocoder's
+# full names (it reports "Ontario", not "ON").
+REGIONS = {
+    "AB": "Alberta", "BC": "British Columbia", "MB": "Manitoba", "NB": "New Brunswick",
+    "NL": "Newfoundland and Labrador", "NS": "Nova Scotia", "NT": "Northwest Territories",
+    "NU": "Nunavut", "ON": "Ontario", "PE": "Prince Edward Island", "QC": "Quebec",
+    "SK": "Saskatchewan", "YT": "Yukon",
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "FL": "Florida", "GA": "Georgia",
+    "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa",
+    "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
+    "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire",
+    "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina",
+    "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania",
+    "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee",
+    "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington",
+    "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+}
+
+
 def find_place(name: str) -> tuple[float, float, str]:
-    """Latitude, longitude and a short name for a place such as "Toronto" or "Paris, FR"."""
+    """Latitude, longitude and a short name for a place such as "Toronto" or "Paris, FR".
+
+    After the comma can come a province or state (code or name) or a country (code
+    or name). It must match a whole name: "ON" is Ontario, never VermONt.
+    """
     city, _, hint = (s.strip() for s in name.partition(","))
-    q = urllib.parse.urlencode({"name": city, "count": 10, "language": "en"})
+    q = urllib.parse.urlencode({"name": city, "count": 20, "language": "en"})
     results = get_json(f"https://geocoding-api.open-meteo.com/v1/search?{q}").get("results") or []
-    if hint:  # "Ottawa, ON" or "Paris, FR": prefer a match on province/state or country
-        h = hint.lower()
-        results.sort(key=lambda r: not any(h in str(r.get(k, "")).lower() or h == str(r.get(k, "")).lower()
-                                          for k in ("admin1", "country_code", "country")))
+    if hint:
+        wanted = {hint.lower(), REGIONS.get(hint.upper(), "").lower()} - {""}
+        results = [r for r in results
+                   if wanted & {str(r.get(k, "")).lower() for k in ("admin1", "country_code", "country")}]
     if not results:
         raise ValueError(f"couldn't find a place called {name!r}")
     r = results[0]
