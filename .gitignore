@@ -1,0 +1,9 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+
+# What the service keeps at runtime: the sign's slots, recent messages and its log
+state.json
+state.tmp
+server.log

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LED Sign</title>
+<style>
+  :root {
+    --bg: #111214; --panel: #1b1c1f; --line: #2c2e33; --text: #e9e7e3; --muted: #9a978f;
+    --led: #ff3b2f; --led-off: #2a1513; --ok: #5bc27a; --bad: #ff6b5e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: .01em; }
+  .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+
+  .sign { background: #050505; border-radius: 14px; padding: 18px 22px; border: 1px solid #000;
+          box-shadow: inset 0 0 0 6px #0d0d0d, 0 10px 30px rgba(0,0,0,.45); }
+  canvas { display: block; width: 100%; image-rendering: pixelated; }
+  .sign-caption { font-size: 12px; color: var(--muted); margin: 8px 2px 22px; display: flex; justify-content: space-between; gap: 12px; }
+
+  .slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .slot { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px 8px;
+          color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+  .slot:hover { border-color: var(--muted); }
+  .slot[aria-pressed=true] { border-color: var(--led); box-shadow: inset 0 0 0 1px var(--led); }
+  .slot .n { font-size: 11px; color: var(--muted); display: block; }
+  .slot .s { font-size: 13px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot.empty .s { color: var(--muted); font-style: italic; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .panel + .panel { margin-top: 14px; }
+  .panel-title { font-size: 13px; font-weight: 600; margin: 0 0 12px; display: flex; justify-content: space-between; gap: 10px; }
+  .panel-title span { font-weight: 400; color: var(--muted); }
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 64px; resize: vertical; background: #111; color: var(--text);
+             border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 17px; }
+  textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--led); outline-offset: 1px; }
+  .row { display: flex; gap: 14px; align-items: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 160px; }
+  select, input[type=range] { width: 100%; }
+  select { background: #111; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+  .size { display: flex; gap: 10px; align-items: center; }
+  .size output { min-width: 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .checks { flex: 1 1 auto; display: flex; gap: 14px; padding-bottom: 9px; }
+  label.check { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--text); cursor: pointer; }
+  label.check input { accent-color: var(--led); width: 16px; height: 16px; margin: 0; }
+  .buttons { display: flex; gap: 8px; flex: 0 0 auto; }
+  button.primary { background: var(--led); color: #fff; border: 0; border-radius: 8px;
+                   padding: 10px 20px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: none; color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+                     padding: 9px 16px; font: inherit; cursor: pointer; }
+  button.secondary:hover { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
+  .hint.bad { color: var(--bad); } .hint.ok { color: var(--ok); }
+
+  h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 28px 0 10px; }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .when { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  li button { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 6px;
+              padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  li button:hover { border-color: var(--muted); }
+  .empty-list { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+  code { background: #0c0c0d; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font-size: 12.5px; }
+  .banner { background: #3a1512; border: 1px solid var(--bad); color: var(--text); border-radius: 10px;
+            padding: 12px 14px; margin-bottom: 18px; font-size: 14px; }
+  .banner a { color: #fff; font-weight: 600; }
+  footer { margin-top: 28px; font-size: 12.5px; color: var(--muted); line-height: 2; }
+  @media (max-width: 560px) { .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LED Sign</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="status">Checking…</span></div>
+  </header>
+
+  <div class="banner" id="banner" hidden>
+    This copy of the page was opened from the file on disk, so it can't reach the sign.
+    Open <a href="http://127.0.0.1:8765">http://127.0.0.1:8765</a> instead.
+  </div>
+
+  <div class="sign"><canvas id="led" aria-label="Preview of the selected slot"></canvas></div>
+  <div class="sign-caption"><span id="caption">Preview</span><span id="dims"></span></div>
+
+  <div class="slots" id="slots" role="group" aria-label="Message slots"></div>
+
+  <form class="panel" id="form">
+    <div class="panel-title">Slot <span id="slotNo">1</span></div>
+    <label for="text">Message</label>
+    <textarea id="text" maxlength="500" placeholder="Type a message…" autofocus></textarea>
+    <div class="row">
+      <div><label for="font">Font</label><select id="font"></select></div>
+      <div><label for="size">Size</label>
+        <div class="size"><input id="size" type="range" min="8" max="18" value="13"><output id="sizeOut">13</output></div></div>
+    </div>
+    <div class="row">
+      <div><label for="action">Action</label><select id="action"></select></div>
+      <div><label for="speed">Time</label><select id="speed">
+        <option value="1">1 · fastest</option><option value="2">2</option><option value="3">3</option>
+        <option value="4" selected>4</option><option value="5">5</option><option value="6">6</option>
+        <option value="7">7</option><option value="8">8 · slowest</option></select></div>
+    </div>
+    <div class="row">
+      <div class="checks">
+        <label class="check"><input type="checkbox" id="flash"> Flash</label>
+        <label class="check"><input type="checkbox" id="border"> Border</label>
+      </div>
+      <div class="buttons">
+        <button class="secondary" id="clear" type="button">Clear slot</button>
+        <button class="primary" id="send" type="submit">Send to sign</button>
+      </div>
+    </div>
+    <div class="hint" id="hint">Ctrl+Enter sends.</div>
+  </form>
+
+  <div class="panel">
+    <div class="panel-title">Whole sign <span>applies to every slot</span></div>
+    <div class="row" style="margin-top:0">
+      <div><label for="rotate">Rotate</label><select id="rotate">
+        <option value="0" selected>Normal</option>
+        <option value="180">180° · sign mounted upside down</option>
+        <option value="90">90° · sign standing on its end</option>
+        <option value="270">270° · sign standing on its other end</option></select></div>
+      <div><label for="brightness">Brightness</label><select id="brightness">
+        <option value="1">1 · dimmest</option><option value="2">2</option><option value="3" selected>3</option>
+        <option value="4">4</option><option value="5">5 · brightest</option></select></div>
+      <div class="buttons"><button class="secondary" id="apply" type="button" disabled>Apply</button></div>
+    </div>
+  </div>
+
+  <h2>Recent</h2>
+  <ul id="history"></ul>
+
+  <footer>
+    The sign's buttons pick a slot to show, or cycle through every slot that has a message.<br>
+    Scripts can update it too: <code>curl -d "Back in 5" http://127.0.0.1:8765/api/send</code> sets slot 1;
+    JSON with <code>"slot": 3</code> sets another.
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $("led"), ctx = canvas.getContext("2d");
+const COLS = 96, ROWS = 16, PITCH = 10;
+canvas.width = COLS * PITCH; canvas.height = ROWS * PITCH;
+
+let slots = Array(8).fill(null), sign = { brightness: 3, rotate: 0 }, selected = 0, defaultFont = "arialbd.ttf";
+let bitmap = null, offset = 0, page = 0, animStart = null;
+// Scrolling speed, in milliseconds per dot, timed on the sign with a 126-dot message
+// crossing the 96-dot screen (222 dots): Time 1 took 2.3 s, Time 8 took 11.67 s.
+// Times 2-7 are a straight line between those two; they haven't been timed.
+const MS_AT_1 = 2300 / 222, MS_AT_8 = 11670 / 222;
+const MS_PER_DOT = speed => MS_AT_1 + (MS_AT_8 - MS_AT_1) * (speed - 1) / 7;
+const MS_PER_SCREEN = speed => 800 + 250 * speed;   // still messages in parts: a guess
+function resetAnim() { offset = 0; page = 0; animStart = null; }
+
+// Which way the sign scrolls this slot: "left", "right", or null for every other action,
+// which the preview shows still. Rotate 180 swaps the direction, as the service does.
+function motion() {
+  const a = +$("action").value;
+  let dir = a === 0 ? "left" : a === 1 ? "right" : null;
+  if (dir && +$("rotate").value === 180) dir = dir === "left" ? "right" : "left";
+  return dir;
+}
+function draw() {
+  ctx.fillStyle = "#050505"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const w = bitmap ? bitmap.width : 0, dir = motion();
+  // where the message's first column sits on the display; a still message wider than
+  // the sign is shown a screen (COLS dots) at a time, as the sign does
+  const x0 = dir === "left" ? COLS - offset : dir === "right" ? offset - w : -page * COLS;
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const sx = x - x0;
+      const on = bitmap && sx >= 0 && sx < w && bitmap.rows[y][sx] === "1";
+      ctx.fillStyle = on ? "#ff3b2f" : "#2a1513";
+      ctx.beginPath();
+      ctx.arc(x * PITCH + PITCH / 2, y * PITCH + PITCH / 2, PITCH * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+function tick(t) {
+  // positions come from the time elapsed, so fast speeds can move several dots a frame
+  if (animStart === null) animStart = t;
+  const speed = +$("speed").value, elapsed = t - animStart;  // Time 1 is fastest, 8 slowest
+  if (bitmap && motion()) {
+    const o = Math.floor(elapsed / MS_PER_DOT(speed)) % (bitmap.width + COLS);
+    if (o !== offset) { offset = o; draw(); }
+  } else if (bitmap && bitmap.width > COLS) {
+    const p = Math.floor(elapsed / MS_PER_SCREEN(speed)) % Math.ceil(bitmap.width / COLS);
+    if (p !== page) { page = p; draw(); }
+  }
+  requestAnimationFrame(tick);
+}
+
+function message() {
+  return { text: $("text").value, font: $("font").value, size: +$("size").value,
+           speed: +$("speed").value, action: +$("action").value,
+           flash: $("flash").checked, border: $("border").checked };
+}
+function signSettings() { return { rotate: +$("rotate").value, brightness: +$("brightness").value }; }
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({ error: "bad response" }));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+let previewTimer, previewSeq = 0;
+function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 150); }
+async function preview() {
+  const m = message(), seq = ++previewSeq;
+  if (!m.text.trim()) { bitmap = null; $("dims").textContent = ""; caption(); draw(); return; }
+  try {
+    const b = await api("/api/preview", { ...m, rotate: +$("rotate").value });
+    if (seq !== previewSeq) return;
+    bitmap = b; resetAnim();
+    $("dims").textContent = `${b.width} × ${b.height} px`;
+    caption(); setHint("Ctrl+Enter sends.");
+  } catch (e) { if (seq === previewSeq) setHint(e.message, "bad"); }
+  draw();
+}
+function caption() {
+  const a = +$("action").value, name = $("action").options[a] ? $("action").options[a].text : "";
+  const dir = motion(), wide = bitmap && bitmap.width > COLS;
+  let note = name;
+  if (!dir && a !== 4) note += " · shown still in the preview";
+  if (!dir && wide) note += ` · too wide for one screen, so the sign shows it in ${Math.ceil(bitmap.width / COLS)} parts`;
+  $("caption").textContent = `Slot ${selected + 1} · ${note}`;
+}
+function setHint(msg, kind = "") { const h = $("hint"); h.textContent = msg; h.className = "hint " + kind; }
+
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return new Date(iso).toLocaleDateString();
+}
+
+function renderSlots() {
+  const box = $("slots"); box.innerHTML = "";
+  slots.forEach((m, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "slot" + (m ? "" : " empty");
+    b.setAttribute("aria-pressed", i === selected);
+    const n = document.createElement("span"); n.className = "n"; n.textContent = i + 1;
+    const s = document.createElement("span"); s.className = "s"; s.textContent = m ? m.text : "Empty";
+    b.title = m ? m.text : `Slot ${i + 1} is empty`;
+    b.append(n, s); b.onclick = () => select(i);
+    box.append(b);
+  });
+  $("slotNo").textContent = selected + 1;
+  $("clear").disabled = !slots[selected];
+}
+function select(i) {
+  selected = i;
+  load(slots[i] || { text: "", font: $("font").value || defaultFont, size: 13, speed: 4, action: 0 });
+  renderSlots(); $("text").focus();
+}
+function load(m) {
+  $("text").value = m.text;
+  if ([...$("font").options].some(o => o.value === m.font)) $("font").value = m.font;
+  $("size").value = m.size || 13; $("sizeOut").textContent = $("size").value;
+  $("speed").value = m.speed || 4;
+  $("action").value = m.action || 0; resetAnim();
+  $("flash").checked = !!m.flash; $("border").checked = !!m.border;
+  schedulePreview();
+}
+function loadSign(s) {
+  sign = s; $("rotate").value = s.rotate; $("brightness").value = s.brightness; $("apply").disabled = true;
+}
+function signChanged() {
+  const s = signSettings();
+  $("apply").disabled = s.rotate === sign.rotate && s.brightness === sign.brightness;
+}
+
+function renderHistory(history) {
+  const ul = $("history"); ul.innerHTML = "";
+  if (!history.length) { ul.innerHTML = '<li class="empty-list">Nothing sent yet.</li>'; return; }
+  history.forEach(h => {
+    const li = document.createElement("li");
+    const t = document.createElement("span"); t.className = "t"; t.textContent = h.text; t.title = h.text;
+    const when = document.createElement("span"); when.className = "when"; when.textContent = ago(h.sent_at);
+    const edit = document.createElement("button"); edit.type = "button"; edit.textContent = "Edit";
+    edit.title = `Load into slot ${selected + 1}`;
+    edit.onclick = () => { load(h); $("text").focus(); };
+    const again = document.createElement("button"); again.type = "button"; again.textContent = "Send";
+    again.title = `Send to slot ${selected + 1}`;
+    again.onclick = () => { load(h); send(); };
+    li.append(t, when, edit, again);
+    ul.append(li);
+  });
+}
+
+function applyStatus(st) {
+  $("dot").className = "dot " + (st.port ? "ok" : "bad");
+  $("status").textContent = st.port ? `Connected on ${st.port}` : "Sign not connected";
+}
+async function refresh() {
+  try {
+    const st = await api("/api/status");
+    applyStatus(st); slots = st.slots; renderSlots(); renderHistory(st.history);
+    if ($("apply").disabled) loadSign(st.sign);
+  } catch { $("dot").className = "dot bad"; $("status").textContent = "Service not responding"; }
+}
+
+async function run(path, body, busyMsg, doneMsg) {
+  for (const id of ["send", "clear", "apply"]) $(id).disabled = true;
+  setHint(busyMsg);
+  try {
+    const r = await api(path, body);
+    slots = r.slots; loadSign(r.sign); renderSlots();
+    setHint(doneMsg(r), "ok");
+    await refresh();
+    return true;
+  } catch (e) { setHint(e.message, "bad"); return false; }
+  finally { $("send").disabled = false; renderSlots(); signChanged(); }
+}
+function send() {
+  const m = message();
+  if (!m.text.trim()) { setHint("Type a message first.", "bad"); return; }
+  run("/api/send", { ...m, slot: selected + 1, ...signSettings() },
+      "Sending…", r => `Slot ${selected + 1} sent to ${r.port}.`);
+}
+
+$("form").addEventListener("submit", e => { e.preventDefault(); send(); });
+$("clear").addEventListener("click", async () => {
+  if (await run("/api/clear", { slot: selected + 1 }, "Clearing…", r => `Slot ${selected + 1} cleared.`)) select(selected);
+});
+$("apply").addEventListener("click", () =>
+  run("/api/sign", signSettings(), "Updating the sign…", r => `Sign updated on ${r.port}.`));
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
+$("text").addEventListener("input", schedulePreview);
+$("font").addEventListener("change", schedulePreview);
+$("action").addEventListener("change", () => { resetAnim(); caption(); draw(); });
+$("speed").addEventListener("change", () => { resetAnim(); draw(); });
+$("size").addEventListener("input", () => { $("sizeOut").textContent = $("size").value; schedulePreview(); });
+$("rotate").addEventListener("change", () => { signChanged(); schedulePreview(); });
+$("brightness").addEventListener("change", signChanged);
+
+(async () => {
+  if (!location.protocol.startsWith("http")) {       // opened as a file: the API isn't there
+    $("banner").hidden = false;
+    for (const id of ["send", "clear", "apply"]) $(id).disabled = true;
+    $("status").textContent = "Not connected to the service"; $("dot").className = "dot bad";
+    draw();
+    return;
+  }
+  const st = await api("/api/status").catch(() => null);
+  if (st) {
+    for (const [file, name] of Object.entries(st.fonts)) $("font").add(new Option(name, file));
+    defaultFont = st.default_font; $("font").value = defaultFont;
+    st.actions.forEach((name, i) => $("action").add(new Option(name, i)));
+    applyStatus(st); slots = st.slots; loadSign(st.sign); renderHistory(st.history);
+    select(Math.max(0, slots.findIndex(Boolean)));
+  } else refresh();
+  draw(); requestAnimationFrame(tick);
+  setInterval(refresh, 15000);
+})();
+</script>
+</body>
+</html>
